@@ -130,8 +130,10 @@ function updatePos(){if(!playing)return;offset=Math.min(dur,actx.currentTime-sta
 function pausePlay(){stopNodes();playing=false;clearInterval(timer);$('play').textContent='▶ Lecture'}
 
 $('go').onclick=async()=>{
- $('go').disabled=true;
+  $('go').disabled=true;
+ let wake=null;
  try{
+  try{wake=await navigator.wakeLock.request('screen');log('Verrouillage d’écran actif : l’iPhone ne se mettra pas en veille pendant le calcul.','ok')}catch(e){log('Verrou écran indisponible : garde l’écran allumé toi-même (Réglages > Luminosité > Verrouillage auto > Jamais, le temps du test).','warn')}
   log('Décodage du fichier…');
   const ab=await file.arrayBuffer();
   actx=actx||new (window.AudioContext||window.webkitAudioContext)({latencyHint:'playback'});

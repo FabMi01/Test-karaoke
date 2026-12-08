@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<html lang="fr"><head><【entity-meta¦canonical_name=Meta】 charset="utf-8">
-<【entity-meta¦canonical_name=Meta】 name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Prototype Karaoké IA — FmPlayer</title>
 <style>
 *{box-sizing:border-box}body{margin:0;padding:18px 14px 60px;background:#0b0b10;color:#f2f2f5;font-family:-apple-system,system-ui,sans-serif}
@@ -23,14 +23,14 @@ input[type=range]{width:100%;accent-color:#f5c84a}
 <div class="sub">Test isolé avant intégration dans FmPlayer.<br>
 Séparation <b>Demucs</b> (modèle ~172 Mo, téléchargé une fois) via <b>demucs-web</b> + ONNX Runtime Web.<br>
 Restez en <b>Wi-Fi</b>, écran allumé, et patientez : le premier calcul prend plusieurs minutes sur iPhone.<br>
-<b>Important :</b> hébergez cette page sur un vrai https (ex. 【entity-GitHub Pages¦canonical_name=GitHub】) — le cadre d'aperçu de l'appli 【entity-Meta¦canonical_name=Meta】 et les pages file:// bloquent tout accès réseau.</div>
+<b>Important :</b> hébergez cette page sur un vrai https (ex. GitHub Pages) — le cadre d'aperçu de l'appli Meta et les pages file:// bloquent tout accès réseau.</div>
 
 <div class="card">
 <label>1 · Choisissez un titre (fichier audio de l'iPhone, via Fichiers)</label>
 <div class="small" style="margin-bottom:8px">Le sélecteur accepte tous les fichiers : choisissez votre MP3 même s'il s'appelait autrement. Il doit être <b>dans Fichiers</b> (pas dans l'appli Musique) et <b>téléchargé</b> (pas d'icône nuage à côté, sinon touchez le nuage d'abord).</div>
 <input type="file" id="file">
 <button id="pick2" class="sec" style="background:#2a2a35;color:#fff;margin-top:8px">↻ Autre sélecteur (si le premier grise le fichier)</button>
-<div class="small" id="ver" style="margin-top:8px">Prototype <b>v10</b> — demucs-web en module ES d'abord, repli classique ensuite. Si vous lisez v9 ou moins, mettez à jour le fichier sur 【entity-GitHub¦canonical_name=GitHub】.</div>
+<div class="small" id="ver" style="margin-top:8px">Prototype <b>v11</b> — modèle téléchargé avec progression + vérification de taille. Si vous lisez v10 ou moins, mettez à jour le fichier sur GitHub.</div>
 <div id="finfo" class="small" style="margin-top:8px"></div>
 <button id="go" disabled>Séparer voix / instrumental (IA)</button>
 <div id="prog" class="small" style="margin-top:10px"></div>
@@ -139,145 +139,4 @@ $('go').onclick=async()=>{
   const dec=await actx.decodeAudioData(ab.slice(0));
   dur=dec.duration;$('sDur').textContent=fmt(dur)+' ('+dec.sampleRate+' Hz)';
   $('dur').textContent=fmt(dur);
-  log('Décodé : '+fmt(dur)+', '+dec.numberOfChannels+' canaux, '+dec.sampleRate+' Hz');
-  let L=dec.getChannelData(0),R=dec.numberOfChannels>1?dec.getChannelData(1):L;
-  if(dec.sampleRate!==44100){
-   log('Rééchantillonnage '+dec.sampleRate+' Hz → 44100 Hz…');
-   const off=new OfflineAudioContext(2,Math.ceil(dec.duration*44100),44100);
-   const bsrc=off.createBufferSource();bsrc.buffer=dec;bsrc.connect(off.destination);bsrc.start();
-   const r44=await off.startRendering();
-   L=r44.getChannelData(0);R=r44.getChannelData(1);
-   log('Rééchantillonné : '+L.length+' échantillons à 44100 Hz');
-  }
-  log('Chargement : scripts classiques + module ES…');
-  const t0=performance.now();
-  const loadClassic=url=>new Promise((res,rej)=>{
-   const s=document.createElement('script');s.src=url;s.onload=()=>res(url);
-   s.onerror=()=>rej(new Error('script classique en échec : '+url));
-   document.head.appendChild(s);
-  });
-  const stripESM=code=>code
-   .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?/gm,'')
-   .replace(/^\s*import\s+['"][^'"]+['"];?/gm,'')
-   .replace(/^export\s+default\s+/gm,'')
-   .replace(/^export\s+(?=(class|const|let|var|function|async\s+function)\b)/gm,'')
-   .replace(/^export\s*\*\s*from\s+['"][^'"]+['"];?\s*$/gm,'')
-   .replace(/^export\s*\{[^}]*\};?\s*$/gms,'');
-  async function fetchText(urls){
-   let last=null;
-   for(const u of urls){try{const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);return await r.text()}
-    catch(e){last=e;log('Fetch en échec : '+u+' ('+e.message+')','warn')}}
-   throw last||new Error('fetch impossible');
-  }
-  log('Test réseau (fetch jsDelivr, unpkg, cdnjs)…');
-  const probes=[
-   'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.all.min.js',
-   'https://unpkg.com/onnxruntime-web@1.21.0/dist/ort.all.min.js',
-   'https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/1.21.0/ort.all.min.js'];
-  let reachable=0;
-  for(const u of probes){
-   try{const pr=await fetch(u,{method:'HEAD',cache:'no-store'});
-    log('  '+new URL(u).hostname+' : HTTP '+pr.status,'ok');reachable++}
-   catch(e){log('  '+new URL(u).hostname+' : injoignable ('+e.message+')','warn')}
-  }
-  if(reachable===0)log('⚠️ Fetch bloqué (0/3 hôtes) — on essaie quand même les scripts classiques, qui ne passent pas par fetch.','warn');
-  log('Test réseau : '+reachable+'/3 hôtes joignables — on continue','ok');
-  log('Chargement ONNX Runtime (UMD)…');
-  const ortUrls=[
-   'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.all.min.js',
-   'https://unpkg.com/onnxruntime-web@1.21.0/dist/ort.all.min.js',
-   'https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/1.21.0/ort.all.min.js'];
-  let ortLoaded=false;
-  for(const u of ortUrls){
-   try{await loadClassic(u);ortLoaded=true;log('ONNX Runtime chargé depuis : '+u,'ok');break}
-   catch(e){log('Échec : '+u,'warn')}
-  }
-  if(!ortLoaded)throw new Error('Aucun CDN n’a pu fournir ort.all.min.js (jsDelivr, unpkg, cdnjs)');
-  const ort=window.ort;
-  if(!ort)throw new Error('window.ort introuvable après chargement UMD');
-  if(!self.crossOriginIsolated&&ort.env&&ort.env.wasm){ort.env.wasm.numThreads=1;log('Contexte non isolé : WASM en 1 thread (pas de SharedArrayBuffer)')}
-  log('Chargement demucs-web (module ES, via jsDelivr)…');
-  let Ctor=null;
-  try{
-   const dw=await import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/demucs-web@latest/src/index.js');
-   Ctor=dw.DemucsProcessor||dw.default;
-   log('demucs-web chargé en module ES','ok');
-  }catch(e){
-   log('Module ES en échec ('+(e&&e.message||e)+'), repli : injection classique…','warn');
-   log('Récupération des sources demucs-web (constants, fft, processor, index)…');
-   const files=['constants.js','fft.js','processor.js','index.js'];
-   let bundle='';
-   for(const f of files){
-    const code=await fetchText([
-     'https://cdn.jsdelivr.net/npm/demucs-web@latest/src/'+f,
-     'https://unpkg.com/demucs-web@latest/src/'+f]);
-    bundle+=stripESM(code)+'\n';
-    log('  '+f+' : '+(code.length/1024).toFixed(0)+' Ko récupérés');
-   }
-   try{new Function(bundle);log('Vérification syntaxe du bundle : OK','ok')}
-   catch(se){log('Erreur de syntaxe dans le bundle nettoyé : '+se.message,'err');throw se}
-   bundle+=';window.__DemucsReady=true;';
-   const blobUrl=URL.createObjectURL(new Blob([bundle],{type:'text/javascript'}));
-   await loadClassic(blobUrl);
-   log('demucs-web injecté en script classique','ok');
-   Ctor=(typeof DemucsProcessor!=='undefined'?DemucsProcessor:null)||window.DemucsProcessor;
-  }
-  if(!Ctor)throw new Error('DemucsProcessor introuvable après injection');
-  let proc=null;
-  try{proc=new Ctor({ort})}catch(e){proc=new Ctor(ort)}
-  let inited=false;
-  for(const m of ['init','loadModel','load','initialize','setup']){
-   if(typeof proc[m]==='function'){log('Init via proc.'+m+'()…');await proc[m]();inited=true;break}
-  }
-  if(!inited)log('Aucune méthode init trouvée : on tente separate() directement','warn');
-  const t1=performance.now();$('sLoad').textContent=fmtMs(t1-t0);
-  log('Modèle prêt en '+fmtMs(t1-t0)+'. Séparation en cours… (ne quittez pas la page)','ok');
-  $('prog').textContent='Séparation en cours… '+fmt(0)+' écoulées';
-  const pt=setInterval(()=>{$('prog').textContent='Séparation en cours… '+fmt((performance.now()-t1)/1000)+' écoulées'},1000);
-  const res=await proc.separate(L,R);
-  clearInterval(pt);
-  const t2=performance.now();$('sSep').textContent=fmtMs(t2-t1);
-  $('sRt').textContent=(dur/((t2-t1)/1000)).toFixed(2)+'× (au-dessus de 1× = plus vite que le temps réel)';
-  log('Séparation terminée en '+fmtMs(t2-t1)+' → facteur '+(dur/((t2-t1)/1000)).toFixed(2)+'×','ok');
-  log('Forme du résultat : '+(res&&typeof res==='object'?Object.keys(res).join(', '):typeof res));
-  let vox=pickStem(res,['vocals','vocal','voice']);
-  let ins=pickStem(res,['accompaniment','instrumental','music','other','no_vocals']);
-  if(!vox||!ins){
-   if(Array.isArray(res)&&res.length>=2){ins=res[0];vox=res[1];log('Résultat en tableau : stem[0]=instrumental, stem[1]=voix')}
-   else throw new Error('Stems voix/instrumental introuvables dans le résultat');
-  }
-  const norm=v=>Array.isArray(v)?v:[v];
-  voxBuf=toAudioBuffer(norm(vox),44100);
-  insBuf=toAudioBuffer(norm(ins),44100);
-  const mem=((voxBuf.length*2+insBuf.length*2)*4/1048576).toFixed(0);
-  $('sMem').textContent='≈ '+mem+' Mo en mémoire (2 buffers décodés)';
-  $('stats').style.display='block';$('player').style.display='block';
-  $('prog').textContent='Prêt. Appuyez sur Lecture.';
-  gV=actx.createGain();gI=actx.createGain();gV.gain.value=0;gI.gain.value=1;
-  log('Prêt : instrumental + voix en mémoire. Bouton Karaoké = gain voix à 0.','ok');
- }catch(e){
-  log('ERREUR : '+(e&&e.message||e),'err');
-  console.error(e);
-  $('prog').textContent='Échec, voir le journal. Copiez-le moi.';
-  $('go').disabled=false;
- }
-};
-
-$('play').onclick=async()=>{
- if(!insBuf)return;
- if(playing){pausePlay();offset=Math.min(dur,actx.currentTime-startedAt);return}
- await actx.resume();
- startNodes(offset);
- clearInterval(timer);timer=setInterval(updatePos,200);
-};
-$('stop').onclick=()=>{pausePlay();offset=0;$('seek').value=0;$('pos').textContent='0:00'};
-$('seek').oninput=e=>{offset=Number(e.target.value)/1000*dur;$('pos').textContent=fmt(offset);
- if(playing){startNodes(offset)}};
-$('vox').oninput=e=>{const v=Number(e.target.value)/100;if(gV)gV.gain.value=v;
- $('vval').textContent=(v*100).toFixed(0)+' %'+(v===0?' (karaoké)':'')};
-$('kara').onclick=()=>{$('vox').value=0;$('vox').dispatchEvent(new Event('input'))};
-$('orig').onclick=()=>{$('vox').value=100;$('vox').dispatchEvent(new Event('input'))};
-$('dl').onclick=()=>{if(!insBuf)return;const a=document.createElement('a');
- a.href=URL.createObjectURL(wavBlob(insBuf));a.download='instrumental.wav';a.click();
- log('Instrumental WAV téléchargé');};
-</script></body></html>
+  log('Décodé : '+fmt(dur)+', '+dec.numberOfChannels+'

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<html lang="fr"><head><【entity-meta¦canonical_name=Meta】 charset="utf-8">
-<【entity-meta¦canonical_name=Meta】 name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="fr"><head>< meta charset="utf-8">
+< meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Prototype Karaoké IA — FmPlayer</title>
 <style>
 *{box-sizing:border-box}body{margin:0;padding:18px 14px 60px;background:#0b0b10;color:#f2f2f5;font-family:-apple-system,system-ui,sans-serif}
@@ -23,15 +23,16 @@ input[type=range]{width:100%;accent-color:#f5c84a}
 <div class="sub">Test isolé avant intégration dans FmPlayer.<br>
 Séparation <b>Demucs</b> (modèle ~172 Mo, téléchargé une fois) via <b>demucs-web</b> + ONNX Runtime Web.<br>
 Restez en <b>Wi-Fi</b>, écran allumé, et patientez : le premier calcul prend plusieurs minutes sur iPhone.<br>
-<b>Important :</b> hébergez cette page sur un vrai https (ex. GitHub Pages) — le cadre d'aperçu de l'appli 【entity-Meta¦canonical_name=Meta】 et les pages file:// bloquent tout accès réseau.</div>
+<b>Important :</b> hébergez cette page sur un vrai https (ex. 【entity-GitHub Pages¦canonical_name=GitHub】) — le cadre d'aperçu de l'appli Meta et les pages file:// bloquent tout accès réseau.</div>
 
 <div class="card">
 <label>1 · Choisissez un titre (fichier audio de l'iPhone, via Fichiers)</label>
 <div class="small" style="margin-bottom:8px">Le sélecteur accepte tous les fichiers : choisissez votre MP3 même s'il s'appelait autrement. Il doit être <b>dans Fichiers</b> (pas dans l'appli Musique) et <b>téléchargé</b> (pas d'icône nuage à côté, sinon touchez le nuage d'abord).</div>
 <input type="file" id="file">
 <button id="pick2" class="sec" style="background:#2a2a35;color:#fff;margin-top:8px">↻ Autre sélecteur (si le premier grise le fichier)</button>
-<div class="small" id="ver" style="margin-top:8px">Prototype <b>v12</b> — modèle chargé directement par ONNX (une seule copie en mémoire) + verrouillage d’écran. Si vous lisez v11 ou moins, mettez à jour le fichier sur GitHub.</div>
+<div class="small" id="ver" style="margin-top:8px">Prototype <b>v13</b> — journal persistant (survit au plantage) + boucle silencieuse + test court 30 s. Si vous lisez v12 ou moins, mettez à jour le fichier sur 【entity-GitHub¦canonical_name=GitHub】.</div>
 <div id="finfo" class="small" style="margin-top:8px"></div>
+<label style="margin-top:10px"><input type="checkbox" id="short" style="width:auto;accent-color:#f5c84a"> Test court : séparer seulement les 30 premières secondes (pour vérifier que l’iPhone tient le calcul)</label>
 <button id="go" disabled>Séparer voix / instrumental (IA)</button>
 <div id="prog" class="small" style="margin-top:10px"></div>
 </div>
@@ -66,10 +67,18 @@ Restez en <b>Wi-Fi</b>, écran allumé, et patientez : le premier calcul prend p
 
 <script>
 const $=id=>document.getElementById(id);
-const log=(m,cls='')=>{const d=document.createElement('div');d.textContent='['+new Date().toLocaleTimeString()+'] '+m;if(cls)d.className=cls;$('log').appendChild(d);$('log').scrollTop=1e6};
+const log=(m,cls='')=>{const d=document.createElement('div');d.textContent='['+new Date().toLocaleTimeString()+'] '+m;if(cls)d.className=cls;$('log').appendChild(d);$('log').scrollTop=1e6;
+ try{const arr=JSON.parse(localStorage.getItem('karaLog')||'[]');arr.push('['+new Date().toLocaleTimeString()+'] '+m);localStorage.setItem('karaLog',JSON.stringify(arr.slice(-120)));}catch(e){}};
 const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const fmtMs=ms=>ms<1000?Math.round(ms)+' ms':(ms/1000).toFixed(1)+' s';
 log('Page ouverte via : '+location.protocol+' (hôte : '+(location.hostname||'aucun')+')'+(location.protocol==='file:'?' — ⚠️ page locale : Safari bloque le réseau pour les pages file://':''));
+try{const prev=JSON.parse(localStorage.getItem('karaLog')||'[]');
+ if(localStorage.getItem('karaRunning')==='1'&&prev.length){
+  log('⚠️ La page a été rechargée pendant un calcul précédent. Dernières lignes avant l’interruption :','warn');
+  prev.slice(-8).forEach(l=>log('  ↩ '+l));
+  localStorage.removeItem('karaRunning');
+ }}catch(e){}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)log('⚠️ Page masquée / Safari en arrière-plan — le calcul risque d’être interrompu.','warn')});
 
 let file=null,actx=null,voxBuf=null,insBuf=null,dur=0,offset=0,playing=false;
 let srcV=null,srcI=null,gV=null,gI=null,startedAt=0,timer=null;
@@ -131,13 +140,15 @@ function pausePlay(){stopNodes();playing=false;clearInterval(timer);$('play').te
 
 $('go').onclick=async()=>{
  $('go').disabled=true;
- let wake=null;
+ let wake=null,keep=null;
+ try{localStorage.setItem('karaRunning','1')}catch(e){}
  try{
   try{wake=await navigator.wakeLock.request('screen');log('Verrouillage d’écran actif : l’iPhone ne se mettra pas en veille pendant le calcul.','ok')}catch(e){log('Verrou écran indisponible : garde l’écran allumé toi-même (Réglages > Luminosité > Verrouillage auto > Jamais, le temps du test).','warn')}
   log('Décodage du fichier…');
   const ab=await file.arrayBuffer();
   actx=actx||new (window.AudioContext||window.webkitAudioContext)({latencyHint:'playback'});
   await actx.resume();
+  try{const kb=actx.createBuffer(1,actx.sampleRate,actx.sampleRate);keep=actx.createBufferSource();keep.buffer=kb;keep.loop=true;const kg=actx.createGain();kg.gain.value=0;keep.connect(kg);kg.connect(actx.destination);keep.start();log('Boucle silencieuse active : Safari garde la page en vie.','ok')}catch(e){}
   const dec=await actx.decodeAudioData(ab.slice(0));
   dur=dec.duration;$('sDur').textContent=fmt(dur)+' ('+dec.sampleRate+' Hz)';
   $('dur').textContent=fmt(dur);
@@ -150,6 +161,12 @@ $('go').onclick=async()=>{
    const r44=await off.startRendering();
    L=r44.getChannelData(0);R=r44.getChannelData(1);
    log('Rééchantillonné : '+L.length+' échantillons à 44100 Hz');
+  }
+  if($('short').checked){
+   const n=Math.min(L.length,44100*30);
+   L=L.subarray(0,n);R=R.subarray(0,n);dur=30;
+   $('sDur').textContent=fmt(30)+' (test court)';$('dur').textContent=fmt(30);
+   log('Test court : on ne sépare que les 30 premières secondes.');
   }
   log('Chargement : scripts classiques + module ES…');
   const t0=performance.now();
@@ -267,11 +284,14 @@ $('go').onclick=async()=>{
   $('prog').textContent='Prêt. Appuyez sur Lecture.';
   gV=actx.createGain();gI=actx.createGain();gV.gain.value=0;gI.gain.value=1;
   log('Prêt : instrumental + voix en mémoire. Bouton Karaoké = gain voix à 0.','ok');
+  try{localStorage.removeItem('karaRunning')}catch(e){}
+  try{keep&&keep.stop()}catch(e){}
   try{wake&&await wake.release()}catch(e){}
  }catch(e){
   log('ERREUR : '+(e&&e.message||e),'err');
   console.error(e);
   $('prog').textContent='Échec, voir le journal. Copiez-le moi.';
+  try{keep&&keep.stop()}catch(e){}
   try{wake&&await wake.release()}catch(e){}
   $('go').disabled=false;
  }

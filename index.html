@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="fr"><head><【entity-meta¦canonical_name=Meta】 charset="utf-8">
+<【entity-meta¦canonical_name=Meta】 name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Prototype Karaoké IA — FmPlayer</title>
 <style>
 *{box-sizing:border-box}body{margin:0;padding:18px 14px 60px;background:#0b0b10;color:#f2f2f5;font-family:-apple-system,system-ui,sans-serif}
@@ -23,14 +23,14 @@ input[type=range]{width:100%;accent-color:#f5c84a}
 <div class="sub">Test isolé avant intégration dans FmPlayer.<br>
 Séparation <b>Demucs</b> (modèle ~172 Mo, téléchargé une fois) via <b>demucs-web</b> + ONNX Runtime Web.<br>
 Restez en <b>Wi-Fi</b>, écran allumé, et patientez : le premier calcul prend plusieurs minutes sur iPhone.<br>
-<b>Important :</b> hébergez cette page sur un vrai https (ex. GitHub Pages) — le cadre d'aperçu de l'appli Meta et les pages file:// bloquent tout accès réseau.</div>
+<b>Important :</b> hébergez cette page sur un vrai https (ex. GitHub Pages) — le cadre d'aperçu de l'appli 【entity-Meta¦canonical_name=Meta】 et les pages file:// bloquent tout accès réseau.</div>
 
 <div class="card">
 <label>1 · Choisissez un titre (fichier audio de l'iPhone, via Fichiers)</label>
 <div class="small" style="margin-bottom:8px">Le sélecteur accepte tous les fichiers : choisissez votre MP3 même s'il s'appelait autrement. Il doit être <b>dans Fichiers</b> (pas dans l'appli Musique) et <b>téléchargé</b> (pas d'icône nuage à côté, sinon touchez le nuage d'abord).</div>
 <input type="file" id="file">
 <button id="pick2" class="sec" style="background:#2a2a35;color:#fff;margin-top:8px">↻ Autre sélecteur (si le premier grise le fichier)</button>
-<div class="small" id="ver" style="margin-top:8px">Prototype <b>v11</b> — modèle téléchargé avec progression + vérification de taille. Si vous lisez v10 ou moins, mettez à jour le fichier sur GitHub.</div>
+<div class="small" id="ver" style="margin-top:8px">Prototype <b>v12</b> — modèle chargé directement par ONNX (une seule copie en mémoire) + verrouillage d’écran. Si vous lisez v11 ou moins, mettez à jour le fichier sur GitHub.</div>
 <div id="finfo" class="small" style="margin-top:8px"></div>
 <button id="go" disabled>Séparer voix / instrumental (IA)</button>
 <div id="prog" class="small" style="margin-top:10px"></div>
@@ -130,7 +130,7 @@ function updatePos(){if(!playing)return;offset=Math.min(dur,actx.currentTime-sta
 function pausePlay(){stopNodes();playing=false;clearInterval(timer);$('play').textContent='▶ Lecture'}
 
 $('go').onclick=async()=>{
-  $('go').disabled=true;
+ $('go').disabled=true;
  let wake=null;
  try{
   try{wake=await navigator.wakeLock.request('screen');log('Verrouillage d’écran actif : l’iPhone ne se mettra pas en veille pendant le calcul.','ok')}catch(e){log('Verrou écran indisponible : garde l’écran allumé toi-même (Réglages > Luminosité > Verrouillage auto > Jamais, le temps du test).','warn')}
@@ -233,24 +233,8 @@ $('go').onclick=async()=>{
     log('Init via proc.'+m+'()…');
     if(m==='loadModel'){
      const MODEL_URL='https://huggingface.co/timcsy/demucs-web-onnx/resolve/main/htdemucs_embedded.onnx';
-     log('Téléchargement du modèle (172 Mo) depuis Hugging Face…');
-     const resp=await fetch(MODEL_URL);
-     if(!resp.ok)throw new Error('Modèle : HTTP '+resp.status);
-     const total=Number(resp.headers.get('content-length')||0);
-     log('Modèle : '+(total?('taille annoncée '+(total/1048576).toFixed(0)+' Mo'):'taille inconnue')+', type : '+(resp.headers.get('content-type')||'inconnu'));
-     let buf;
-     if(resp.body&&resp.body.getReader){
-      const reader=resp.body.getReader();const chunks=[];let got=0,lastLog=0;
-      for(;;){const step=await reader.read();if(step.done)break;chunks.push(step.value);got+=step.value.length;
-       if(got-lastLog>20*1048576){lastLog=got;log('Modèle téléchargé : '+(got/1048576).toFixed(0)+' / '+(total?(total/1048576).toFixed(0):'?')+' Mo');$('prog').textContent='Téléchargement du modèle : '+(got/1048576).toFixed(0)+' Mo…';}}
-      buf=new Uint8Array(got);let o=0;for(const c of chunks){buf.set(c,o);o+=c.length}
-      log('Modèle téléchargé : '+(got/1048576).toFixed(1)+' Mo ('+got+' octets)');
-     }else{
-      buf=new Uint8Array(await resp.arrayBuffer());
-      log('Modèle téléchargé : '+(buf.length/1048576).toFixed(1)+' Mo');
-     }
-     if(buf.length<100*1048576)throw new Error('Modèle trop petit ('+(buf.length/1048576).toFixed(1)+' Mo) : ce n’est pas le fichier ONNX, probablement une page d’erreur HTML.');
-     await proc[m](buf.buffer);
+     log('Chargement du modèle (172 Mo) directement par ONNX — sans copie en mémoire, patientez…');
+     await proc[m](MODEL_URL);
     }else{
      await proc[m]();
     }
@@ -283,10 +267,12 @@ $('go').onclick=async()=>{
   $('prog').textContent='Prêt. Appuyez sur Lecture.';
   gV=actx.createGain();gI=actx.createGain();gV.gain.value=0;gI.gain.value=1;
   log('Prêt : instrumental + voix en mémoire. Bouton Karaoké = gain voix à 0.','ok');
+  try{wake&&await wake.release()}catch(e){}
  }catch(e){
   log('ERREUR : '+(e&&e.message||e),'err');
   console.error(e);
   $('prog').textContent='Échec, voir le journal. Copiez-le moi.';
+  try{wake&&await wake.release()}catch(e){}
   $('go').disabled=false;
  }
 };

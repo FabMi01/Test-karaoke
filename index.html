@@ -1,26 +1,6 @@
-<html lang="fr"><head><style>
-@font-face {
-  font-family: "Optimistic";
-  font-style: normal;
-  font-weight: 400 600;
-  font-display: swap;
-  src: url("/fonts/OptimisticAI_VF_Optimized.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Optimistic Mono";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("/fonts/OptimisticMono_W_TextRegular.woff2") format("woff2");
-}
-:where(html) {
-  font-family: "Optimistic", system-ui, sans-serif;
-}
-:where(code, pre, kbd, samp) {
-  font-family: "Optimistic Mono", ui-monospace, monospace;
-}
-</style><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!DOCTYPE html>
+<html lang="fr"><head><【entity-meta¦canonical_name=Meta】 charset="utf-8">
+<【entity-meta¦canonical_name=Meta】 name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Prototype Karaoké IA — FmPlayer</title>
 <style>
 *{box-sizing:border-box}body{margin:0;padding:18px 14px 60px;background:#0b0b10;color:#f2f2f5;font-family:-apple-system,system-ui,sans-serif}
@@ -43,16 +23,16 @@ input[type=range]{width:100%;accent-color:#f5c84a}
 <div class="sub">Test isolé avant intégration dans FmPlayer.<br>
 Séparation <b>Demucs</b> (modèle ~172 Mo, téléchargé une fois) via <b>demucs-web</b> + ONNX Runtime Web.<br>
 Restez en <b>Wi-Fi</b>, écran allumé, et patientez : le premier calcul prend plusieurs minutes sur iPhone.<br>
-<b>Important :</b> ouvrez cette page dans le <b>vrai Safari, directement depuis le lien</b> (appui long sur le fichier → Partager → « Ouvrir dans Safari »). Ne l'ouvrez <b>pas</b> depuis Fichiers : une page ouverte en file:// n'a pas accès à internet.</div>
+<b>Important :</b> hébergez cette page sur un vrai https (ex. 【entity-GitHub Pages¦canonical_name=GitHub】) — le cadre d'aperçu de l'appli 【entity-Meta¦canonical_name=Meta】 et les pages file:// bloquent tout accès réseau.</div>
 
 <div class="card">
 <label>1 · Choisissez un titre (fichier audio de l'iPhone, via Fichiers)</label>
 <div class="small" style="margin-bottom:8px">Le sélecteur accepte tous les fichiers : choisissez votre MP3 même s'il s'appelait autrement. Il doit être <b>dans Fichiers</b> (pas dans l'appli Musique) et <b>téléchargé</b> (pas d'icône nuage à côté, sinon touchez le nuage d'abord).</div>
 <input type="file" id="file">
 <button id="pick2" class="sec" style="background:#2a2a35;color:#fff;margin-top:8px">↻ Autre sélecteur (si le premier grise le fichier)</button>
-<div class="small" id="ver" style="margin-top:8px">Prototype <b>v9</b> — scripts classiques, sans module ES. Si vous lisez v8 ou moins, fermez l'onglet Safari et rouvrez le lien.</div>
+<div class="small" id="ver" style="margin-top:8px">Prototype <b>v10</b> — demucs-web en module ES d'abord, repli classique ensuite. Si vous lisez v9 ou moins, mettez à jour le fichier sur 【entity-GitHub¦canonical_name=GitHub】.</div>
 <div id="finfo" class="small" style="margin-top:8px"></div>
-<button id="go" disabled="">Séparer voix / instrumental (IA)</button>
+<button id="go" disabled>Séparer voix / instrumental (IA)</button>
 <div id="prog" class="small" style="margin-top:10px"></div>
 </div>
 
@@ -82,19 +62,18 @@ Restez en <b>Wi-Fi</b>, écran allumé, et patientez : le premier calcul prend p
 <div class="small" style="margin-top:10px">Le bouton Karaoké ne fait que mettre le gain de la piste voix à 0 : bascule instantanée, sans recalcul.</div>
 </div>
 
-<div class="card"><label>Journal (copiez-le moi après le test)</label><div class="mono" id="log"><div>[07:41:08] Page ouverte via : https: (hôte : 1501968596331010.a.metaaiusercontent.com)</div></div></div>
+<div class="card"><label>Journal (copiez-le moi après le test)</label><div class="mono" id="log"></div></div>
 
 <script>
 const $=id=>document.getElementById(id);
 const log=(m,cls='')=>{const d=document.createElement('div');d.textContent='['+new Date().toLocaleTimeString()+'] '+m;if(cls)d.className=cls;$('log').appendChild(d);$('log').scrollTop=1e6};
 const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 const fmtMs=ms=>ms<1000?Math.round(ms)+' ms':(ms/1000).toFixed(1)+' s';
-
 log('Page ouverte via : '+location.protocol+' (hôte : '+(location.hostname||'aucun')+')'+(location.protocol==='file:'?' — ⚠️ page locale : Safari bloque le réseau pour les pages file://':''));
+
 let file=null,actx=null,voxBuf=null,insBuf=null,dur=0,offset=0,playing=false;
 let srcV=null,srcI=null,gV=null,gI=null,startedAt=0,timer=null;
 
-// Sélecteur de secours : input neuf à chaque appui, accept */* explicite
 $('pick2').onclick=()=>{
  const inp=document.createElement('input');
  inp.type='file';inp.accept='*/*';
@@ -142,7 +121,7 @@ function startNodes(at){
  gV=gV||actx.createGain();gI=gI||actx.createGain();
  srcV.connect(gV);srcI.connect(gI);gV.connect(actx.destination);gI.connect(actx.destination);
  const t=actx.currentTime+0.05;
- srcV.start(t,at);srcI.start(t,at); // même horloge, même instant : synchronisés
+ srcV.start(t,at);srcI.start(t,at);
  startedAt=actx.currentTime-at;playing=true;$('play').textContent='⏸ Pause';
 }
 function updatePos(){if(!playing)return;offset=Math.min(dur,actx.currentTime-startedAt);
@@ -161,7 +140,6 @@ $('go').onclick=async()=>{
   dur=dec.duration;$('sDur').textContent=fmt(dur)+' ('+dec.sampleRate+' Hz)';
   $('dur').textContent=fmt(dur);
   log('Décodé : '+fmt(dur)+', '+dec.numberOfChannels+' canaux, '+dec.sampleRate+' Hz');
-  // demucs-web attend du 44100 Hz : on rééchantillonne via OfflineAudioContext
   let L=dec.getChannelData(0),R=dec.numberOfChannels>1?dec.getChannelData(1):L;
   if(dec.sampleRate!==44100){
    log('Rééchantillonnage '+dec.sampleRate+' Hz → 44100 Hz…');
@@ -171,8 +149,7 @@ $('go').onclick=async()=>{
    L=r44.getChannelData(0);R=r44.getChannelData(1);
    log('Rééchantillonné : '+L.length+' échantillons à 44100 Hz');
   }
-  // --- Chargement : scripts classiques uniquement, aucun module ES ---
-  log('Chargement : scripts classiques uniquement (aucun module ES)…');
+  log('Chargement : scripts classiques + module ES…');
   const t0=performance.now();
   const loadClassic=url=>new Promise((res,rej)=>{
    const s=document.createElement('script');s.src=url;s.onload=()=>res(url);
@@ -180,8 +157,8 @@ $('go').onclick=async()=>{
    document.head.appendChild(s);
   });
   const stripESM=code=>code
-   .replace(/^import\s+.*?from\s+['"][^'"]+['"];?\s*$/gm,'')
-   .replace(/^import\s+['"][^'"]+['"];?\s*$/gm,'')
+   .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?/gm,'')
+   .replace(/^\s*import\s+['"][^'"]+['"];?/gm,'')
    .replace(/^export\s+default\s+/gm,'')
    .replace(/^export\s+(?=(class|const|let|var|function|async\s+function)\b)/gm,'')
    .replace(/^export\s*\*\s*from\s+['"][^'"]+['"];?\s*$/gm,'')
@@ -192,8 +169,6 @@ $('go').onclick=async()=>{
     catch(e){last=e;log('Fetch en échec : '+u+' ('+e.message+')','warn')}}
    throw last||new Error('fetch impossible');
   }
-  // a) Pré-test réseau sur 3 hôtes : distingue « pas d'internet du tout »
-  // (aperçu intégré / page file://) de « un seul CDN bloqué ».
   log('Test réseau (fetch jsDelivr, unpkg, cdnjs)…');
   const probes=[
    'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.all.min.js',
@@ -205,14 +180,8 @@ $('go').onclick=async()=>{
     log('  '+new URL(u).hostname+' : HTTP '+pr.status,'ok');reachable++}
    catch(e){log('  '+new URL(u).hostname+' : injoignable ('+e.message+')','warn')}
   }
-  if(reachable===0){
-   log('⚠️ Fetch bloqué (0/3 hôtes) — on essaie quand même les scripts classiques, qui ne passent pas par fetch.','warn');
-  }
-  if(false){
-   throw new Error('LA PAGE N’ARRIVE PAS À JOINDRE INTERNET (0/3 hôtes). Cause la plus probable : la page est ouverte dans l’aperçu intégré d’une appli, ou depuis Fichiers (adresse file://) — dans les deux cas le navigateur bloque tout accès réseau. → Ouvrez-la dans le vrai Safari, directement depuis le lien : dans la conversation, appui long sur le fichier → Partager → « Ouvrir dans Safari ». Ne passez PAS par « Enregistrer dans Fichiers » puis ouverture depuis Fichiers (cela donne une page file://, bloquée aussi).');
-  }
+  if(reachable===0)log('⚠️ Fetch bloqué (0/3 hôtes) — on essaie quand même les scripts classiques, qui ne passent pas par fetch.','warn');
   log('Test réseau : '+reachable+'/3 hôtes joignables — on continue','ok');
-  // b) ONNX Runtime en UMD (script classique, window.ort) — 3 CDN
   log('Chargement ONNX Runtime (UMD)…');
   const ortUrls=[
    'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.all.min.js',
@@ -227,26 +196,35 @@ $('go').onclick=async()=>{
   const ort=window.ort;
   if(!ort)throw new Error('window.ort introuvable après chargement UMD');
   if(!self.crossOriginIsolated&&ort.env&&ort.env.wasm){ort.env.wasm.numThreads=1;log('Contexte non isolé : WASM en 1 thread (pas de SharedArrayBuffer)')}
-  // c) demucs-web : 4 fichiers sources récupérés en texte, import/export retirés, injectés en script classique
-  log('Récupération des sources demucs-web (constants, fft, processor, index)…');
-  const files=['constants.js','fft.js','processor.js','index.js'];
-  let bundle='';
-  for(const f of files){
-   const code=await fetchText([
-    'https://cdn.jsdelivr.net/npm/demucs-web@latest/src/'+f,
-    'https://unpkg.com/demucs-web@latest/src/'+f]);
-   bundle+=stripESM(code)+'\n';
-   log('  '+f+' : '+(code.length/1024).toFixed(0)+' Ko récupérés');
+  log('Chargement demucs-web (module ES, via jsDelivr)…');
+  let Ctor=null;
+  try{
+   const dw=await import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/demucs-web@latest/src/index.js');
+   Ctor=dw.DemucsProcessor||dw.default;
+   log('demucs-web chargé en module ES','ok');
+  }catch(e){
+   log('Module ES en échec ('+(e&&e.message||e)+'), repli : injection classique…','warn');
+   log('Récupération des sources demucs-web (constants, fft, processor, index)…');
+   const files=['constants.js','fft.js','processor.js','index.js'];
+   let bundle='';
+   for(const f of files){
+    const code=await fetchText([
+     'https://cdn.jsdelivr.net/npm/demucs-web@latest/src/'+f,
+     'https://unpkg.com/demucs-web@latest/src/'+f]);
+    bundle+=stripESM(code)+'\n';
+    log('  '+f+' : '+(code.length/1024).toFixed(0)+' Ko récupérés');
+   }
+   try{new Function(bundle);log('Vérification syntaxe du bundle : OK','ok')}
+   catch(se){log('Erreur de syntaxe dans le bundle nettoyé : '+se.message,'err');throw se}
+   bundle+=';window.__DemucsReady=true;';
+   const blobUrl=URL.createObjectURL(new Blob([bundle],{type:'text/javascript'}));
+   await loadClassic(blobUrl);
+   log('demucs-web injecté en script classique','ok');
+   Ctor=(typeof DemucsProcessor!=='undefined'?DemucsProcessor:null)||window.DemucsProcessor;
   }
-  bundle+=';window.__DemucsReady=true;';
-  const blobUrl=URL.createObjectURL(new Blob([bundle],{type:'text/javascript'}));
-  await loadClassic(blobUrl);
-  log('demucs-web injecté en script classique','ok');
-  const Ctor=(typeof DemucsProcessor!=='undefined'?DemucsProcessor:null)||window.DemucsProcessor;
   if(!Ctor)throw new Error('DemucsProcessor introuvable après injection');
   let proc=null;
   try{proc=new Ctor({ort})}catch(e){proc=new Ctor(ort)}
-  // Initialisation : on essaie les noms de méthode connus, dans l'ordre
   let inited=false;
   for(const m of ['init','loadModel','load','initialize','setup']){
    if(typeof proc[m]==='function'){log('Init via proc.'+m+'()…');await proc[m]();inited=true;break}
@@ -302,5 +280,4 @@ $('orig').onclick=()=>{$('vox').value=100;$('vox').dispatchEvent(new Event('inpu
 $('dl').onclick=()=>{if(!insBuf)return;const a=document.createElement('a');
  a.href=URL.createObjectURL(wavBlob(insBuf));a.download='instrumental.wav';a.click();
  log('Instrumental WAV téléchargé');};
-</script><script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){if(navigator.userActivation&&navigator.userActivation.isActive)parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script>
-</body></html>
+</script></body></html>
